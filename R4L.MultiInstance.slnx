@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/R4L.MultiInstance.Core/R4L.MultiInstance.Core.csproj" />
+    <Project Path="src/R4L.MultiInstance/R4L.MultiInstance.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/R4L.MultiInstance.Tests/R4L.MultiInstance.Tests.csproj" />
+  </Folder>
+</Solution>
