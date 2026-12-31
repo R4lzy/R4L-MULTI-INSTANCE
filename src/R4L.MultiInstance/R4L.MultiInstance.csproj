@@ -11,7 +11,12 @@
     <Version>0.2.0</Version>
     <Product>R4L Multi Instance</Product>
     <Description>Local Roblox account vault and multi-instance launcher. No server, no telemetry.</Description>
+    <ApplicationIcon>Assets\r4l.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\r4l-logo.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\R4L.MultiInstance.Core\R4L.MultiInstance.Core.csproj" />

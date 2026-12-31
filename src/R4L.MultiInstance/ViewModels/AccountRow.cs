@@ -15,8 +15,8 @@ public enum AccountLaunchState
 
 public sealed class AccountRow : INotifyPropertyChanged
 {
-    private static readonly Brush InitialBrush = CreateFrozenBrush(0x9D, 0xB4, 0xFF);
-    private static readonly Brush FallbackBrush = CreateFrozenBrush(0x14, 0x18, 0x26);
+    private static readonly Brush InitialBrush = CreateFrozenBrush(0xFF, 0xFF, 0xFF);
+    private static readonly Brush FallbackBrush = CreateFrozenBrush(0x27, 0x27, 0x2A);
 
     private readonly DateTimeOffset _addedAtUtc;
     private readonly DateTimeOffset _lastVerifiedAtUtc;
@@ -36,7 +36,7 @@ public sealed class AccountRow : INotifyPropertyChanged
         HasAvatar = avatar is not null;
         AvatarBrush = avatar is not null ? CreateAvatarBrush(avatar) : FallbackBrush;
         Initial = BuildInitial(DisplayName);
-        MetaLine = string.IsNullOrWhiteSpace(Note) ? $"ID {UserId}" : $"ID {UserId}  ·  {Note}";
+        MetaLine = string.IsNullOrWhiteSpace(Note) ? $"ID {UserId}" : $"ID {UserId}  •  {Note}";
         _addedAtUtc = account.AddedAtUtc;
         _lastVerifiedAtUtc = account.LastVerifiedAtUtc;
         _lastUsedAtUtc = account.LastUsedAtUtc;
@@ -59,6 +59,7 @@ public sealed class AccountRow : INotifyPropertyChanged
     public AccountLaunchState LaunchState => _launchState;
     public int? RunningProcessId => _runningProcessId;
     public bool LaunchEnabled => _launchState == AccountLaunchState.Idle;
+    public bool ShowLaunchIcon => _launchState == AccountLaunchState.Idle;
 
     public string LaunchLabel => _launchState switch
     {
@@ -118,6 +119,7 @@ public sealed class AccountRow : INotifyPropertyChanged
         OnPropertyChanged(nameof(LaunchState));
         OnPropertyChanged(nameof(LaunchLabel));
         OnPropertyChanged(nameof(LaunchEnabled));
+        OnPropertyChanged(nameof(ShowLaunchIcon));
         OnPropertyChanged(nameof(RunningProcessId));
     }
 

@@ -7,7 +7,7 @@ Design notes and the phase breakdown. Phases 1 and 2 are built. The technical no
 - Local only. No backend, no telemetry, no analytics. Direct calls to Roblox's own public endpoints only.
 - Plaintext cookies never touch disk, logs, or URLs. Decrypt only in memory at the moment an account is used.
 - One Win32 process, C# on .NET 10, no NuGet dependencies so far (DPAPI, HTTP, and JSON come from the BCL).
-- Dark monochrome UI in the R4L palette (`#04050A` background, `#0A0D16` surfaces, `#5B7CFF` accent used only on primary actions).
+- Pure black-and-white monochrome UI (`#0A0A0C` background, `#121214` panels and inputs, `#1E1E22` cards, `#FFFFFF` text, `#71717A` / `#A1A1AA` muted grays; white primary buttons with dark text; no color accents or gradients, including dialogs, toasts, error boxes, scrollbars, and focus rings). App, window, and header logo come from the R4L favicon (`src/R4L.MultiInstance/Assets/r4l-logo.png` and the generated `r4l.ico`).
 
 ## Phase 1 - Local account vault (done)
 
@@ -54,6 +54,15 @@ Verification:
 
 Known limitations: Home screen launches only (no game join yet), no takeover of an already-running Roblox, one running instance per saved account, Microsoft Store Roblox unsupported.
 
+## UI refresh (done)
+
+- New pure monochrome theme (`R4LTheme.xaml`): `#0A0A0C` window, `#121214` panels and inputs, `#1E1E22` cards, `#FFFFFF` text, `#71717A` / `#A1A1AA` muted grays, 1 px borders, shared `FocusVisualStyle`, monochrome scrollbars, tooltips, error boxes, toasts, and dialogs. No color accents or gradients.
+- R4L favicon as the app icon (`Assets/r4l.ico`, multi-size PNG-compressed ICO), window icon, and header logo (`Assets/r4l-logo.png`).
+- Header with logo, "Multi Instance" title, subtitle, and white `+ Add Account` button. Search row with magnifier icon and placeholder "Search by name, username, note, or ID..." plus the account count on the right.
+- Account cards: 50 px circular avatar with ring, bold display name and muted `@username`, `ID <id>  •  <note>` line, white pill `Launch` button with play icon (`Launch` / `Launching...` / `Running`), dark outline `Update Cookie` (refresh icon) and `Remove` (trash icon) buttons. Buttons keep accessible names for UI Automation and screen readers.
+- Footer with padlock icon, "Local only. Cookies are encrypted with Windows DPAPI. Data: ..." and an `Open data folder` link with folder icon.
+- Dialogs and confirm card restyled (charcoal panels with drop shadow, white primary buttons, outline secondary buttons, monochrome error boxes); `Remove account` is now a white primary button. Empty, no-results, loading, and read-error states restyled to match.
+
 ## Phase 3 - Join a game (next)
 
 - Accept `roblox://` links and `roblox.com/games/<placeId>/...` URLs and offer "Join with account" for one or several saved accounts.
@@ -64,6 +73,6 @@ Known limitations: Home screen launches only (no game join yet), no takeover of 
 
 - Single-file self-contained publish:
   `dotnet publish src/R4L.MultiInstance -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true`
-- App icon and version info. A GitHub Actions workflow that builds, runs the tests, and attaches the exe/zip to a release.
+- Version info (`Version`, `Product`, `Description`) and the R4L app icon are already in the csproj (`ApplicationIcon`). A GitHub Actions workflow that builds, runs the tests, and attaches the exe/zip to a release.
 - Pick a license before the repo goes public.
 - README screenshots: empty state, account list, add dialog.

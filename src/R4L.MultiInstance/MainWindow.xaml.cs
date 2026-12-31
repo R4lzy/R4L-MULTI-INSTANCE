@@ -59,7 +59,7 @@ public partial class MainWindow : Window
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "R4L Multi Instance"));
         bool isDefaultDirectory = string.Equals(_service.DataDirectory, defaultDataDirectory, StringComparison.OrdinalIgnoreCase);
         string shownDirectory = isDefaultDirectory ? @"%APPDATA%\R4L Multi Instance" : _service.DataDirectory;
-        FooterInfoText.Text = $"Local only. Cookies are encrypted with Windows DPAPI.  Data: {shownDirectory}";
+        FooterInfoText.Text = $"Local only. Cookies are encrypted with Windows DPAPI. Data: {shownDirectory}";
         FooterInfoText.ToolTip = _service.DataDirectory;
     }
 

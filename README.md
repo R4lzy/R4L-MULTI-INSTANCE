@@ -48,7 +48,7 @@ dotnet run --project tests/R4L.MultiInstance.Tests -c Release
 
 1. Log in at [roblox.com](https://www.roblox.com) in your browser.
 2. Press F12, open the **Application** tab, expand **Cookies** -> `https://www.roblox.com`, and copy the **Value** of `.ROBLOSECURITY`.
-3. In R4L Multi Instance, click **Add account**, paste the value, optionally add a note, then click **Verify and add**.
+3. In R4L Multi Instance, click **Add Account**, paste the value, optionally add a note, then click **Verify and add**.
 
 The app checks the cookie with `https://users.roblox.com/v1/users/authenticated`, fetches the account's headshot, and saves the account. A full `Cookie: .ROBLOSECURITY=...` header copied from another tool also works; the app extracts the value.
 
@@ -122,8 +122,10 @@ src/
     Storage/
       AccountStore.cs            accounts.json read/write with backup
   R4L.MultiInstance/             WPF app
+    Assets/r4l-logo.png          R4L favicon: header logo and window icon
+    Assets/r4l.ico               Windows exe icon (16-256 px, generated from the favicon)
     MainWindow.xaml(.cs)
-    Themes/R4LTheme.xaml         dark monochrome theme
+    Themes/R4LTheme.xaml         pure black-and-white theme, icons, and control styles
     ViewModels/AccountRow.cs     row data and launch state
 tests/
   R4L.MultiInstance.Tests/       console test runner
