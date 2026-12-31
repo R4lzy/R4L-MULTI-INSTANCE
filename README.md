@@ -40,7 +40,7 @@ dotnet run --project src/R4L.MultiInstance -c Release
 The built app is at `src\R4L.MultiInstance\bin\Release\net10.0-windows\R4L.MultiInstance.exe`.
 
 ```powershell
-# run the test suite (48 tests, no NuGet packages)
+# run the test suite (50 tests, no NuGet packages)
 dotnet run --project tests/R4L.MultiInstance.Tests -c Release
 ```
 
@@ -63,7 +63,7 @@ The app checks the cookie with `https://users.roblox.com/v1/users/authenticated`
 What happens behind the scenes:
 
 - **Single-instance bypass.** Roblox Player normally refuses to start when another instance is running because of a named event (`ROBLOX_singletonEvent`). Once the first launch gets past the checks, the app holds a never-owned mutex with that name until you close it, so Roblox's own check fails and each launch becomes an extra instance. This is the same trick RoALT uses.
-- **Shared login files.** While a launch is in flight or any Roblox instance started by the app is alive, the app holds `%LOCALAPPDATA%\Roblox\LocalStorage\RobloxCookies.dat` and `appStorage.json` open read-only with no sharing. That prevents Roblox's error 773 when several clients try to save the same cookie file. The locks are released as soon as the last of those Roblox windows closes, and when you close the app.
+- **Shared login files (off by default).** Holding `%LOCALAPPDATA%\Roblox\LocalStorage\RobloxCookies.dat` and `appStorage.json` open read-only with no sharing makes the Roblox client fail to load its auth token, so every instance fell back to the same shared login (all instances looked like the same account). By default the app leaves Roblox's login files alone; each client signs in via the ticket of its own launch. Set `SharedFilePaths` to hold them open (`OpenOrCreate`, read-only, `FileShare.None`) if you want the old behavior. The locks are released as soon as the last of those Roblox windows closes, and when you close the app.
 - **Client detection.** The app starts whatever Windows uses for `roblox-player:` links: a third-party bootstrapper if one is registered, otherwise Roblox's own registered player, otherwise the newest player under `%LOCALAPPDATA%\Roblox\Versions`. Bootstrappers get their own arguments before the launch URI, the same way a browser passes them. Microsoft Store installs are skipped.
 - **Login tickets.** The ticket is fetched from `auth.roblox.com` with the decrypted cookie, used once in the launch URI, and never written to disk or logged. Roblox's client consumes it.
 
@@ -109,7 +109,7 @@ src/
       PlayerLocator.cs           finds the Roblox client / bootstrapper via the registry and Versions folders
       RobloxLaunchService.cs     per-account launch pipeline and running-instance tracking
       RobloxProcess.cs           starts the client executable and wraps the process
-      RobloxSharedFileLock.cs    holds RobloxCookies.dat and appStorage.json while instances start or run
+      RobloxSharedFileLock.cs    optional; holds RobloxCookies.dat and appStorage.json while instances start or run
       RobloxSingletonLock.cs     blocks Roblox's single-instance event
     Roblox/
       CookieParser.cs            extracts and normalizes the cookie value

@@ -1,10 +1,12 @@
 namespace R4L.MultiInstance.Core.Launch;
 
 /// <summary>
-/// Holds Roblox's shared login files (RobloxCookies.dat and appStorage.json) open read-only with no
-/// sharing while instances launched by this app are starting or alive. That stops Roblox's error 773
-/// when several clients try to save the same cookie file at once. Locks are released as soon as the
-/// last launched client exits so a normal Roblox launch works again.
+/// Opt-in helper that holds Roblox's shared login files (RobloxCookies.dat and appStorage.json)
+/// open read-only with no sharing while instances launched by this app are starting or alive. That
+/// stops Roblox's error 773 when several clients try to save the same cookie file at once.
+/// Locks are released as soon as the last launched client exits so a normal Roblox launch works
+/// again. Not used by default: holding the files open with FileShare.None makes the Roblox client
+/// fail to load its auth token, so each client signs in via its own launch ticket instead.
 /// </summary>
 public sealed class RobloxSharedFileLock : IDisposable
 {

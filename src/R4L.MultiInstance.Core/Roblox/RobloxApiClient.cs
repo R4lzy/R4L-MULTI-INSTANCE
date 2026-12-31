@@ -33,6 +33,10 @@ public sealed class RobloxApiClient : IRobloxApi
         {
             AutomaticDecompression = DecompressionMethods.All,
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+            // Every call supplies its account's cookie explicitly. A shared cookie jar would let
+            // Set-Cookie from one account's response override the next account's Cookie header,
+            // making sequential calls for different accounts authenticate as the first account.
+            UseCookies = false,
         };
         var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("R4L-MultiInstance/0.2");

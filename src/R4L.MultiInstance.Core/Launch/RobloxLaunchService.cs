@@ -8,8 +8,8 @@ public sealed class RobloxLaunchOptions
     /// <summary>Name of the kernel object that keeps Roblox's single-instance event from being created.</summary>
     public string SingletonName { get; init; } = RobloxSingletonLock.DefaultName;
 
-    /// <summary>Roblox login files held open while our instances start or run, so clients don't collide on them.</summary>
-    public IReadOnlyList<string> SharedFilePaths { get; init; } = RobloxSharedFileLock.DefaultPaths();
+    /// <summary>Optional Roblox login files held open while our instances start or run. Empty by default so the Roblox client can open and update its own login files; the client signs in via each launch's ticket.</summary>
+    public IReadOnlyList<string> SharedFilePaths { get; init; } = Array.Empty<string>();
 
     public Func<RobloxInstall?> FindInstall { get; init; } = static () => PlayerLocator.Locate();
 
@@ -47,9 +47,10 @@ public sealed class RobloxInstanceExitedEventArgs : EventArgs
 
 /// <summary>
 /// Launches Roblox as a saved account. Holds the single-instance bypass for the lifetime of the
-/// service and Roblox's shared login files while our clients are starting or alive, fetches a
-/// one-time login ticket, and starts the player directly with a roblox-player: URI. The URI and
-/// ticket are secrets and are never logged or persisted.
+/// service, fetches a one-time login ticket, and starts the player directly with a roblox-player:
+/// URI. The URI and ticket are secrets and are never logged or persisted.
+/// Roblox's own login files are left alone by default so each client can load and update its
+/// login state; a client signs in as the account bound to its launch ticket.
 /// </summary>
 public sealed class RobloxLaunchService : IDisposable
 {

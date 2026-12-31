@@ -232,6 +232,22 @@ internal static class Program
 
         Tests.Add(("AccountService rolls back in-memory state when saving fails", RollbackTest));
 
+        Tests.Add(("RobloxApiClient default client does not keep cookies between accounts", () =>
+        {
+            using HttpClient client = RobloxApiClient.CreateDefaultClient();
+            object? handler = null;
+            for (Type? type = typeof(HttpClient); type is not null && handler is null; type = type.BaseType)
+            {
+                handler = type
+                    .GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.DeclaredOnly)
+                    .Select(field => field.GetValue(client))
+                    .OfType<SocketsHttpHandler>()
+                    .FirstOrDefault();
+            }
+            Assert(handler is not null, "default client should use SocketsHttpHandler");
+            Assert(!((SocketsHttpHandler)handler!).UseCookies, "a shared cookie jar would let one account's Set-Cookie override the next account's Cookie header");
+            return Task.CompletedTask;
+        }));
         Tests.Add(("RobloxApiClient maps 401 to InvalidCookie", () => WithHttp(async handler =>
         {
             handler.Responder = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
@@ -784,6 +800,17 @@ internal static class Program
             await Task.CompletedTask;
         })));
 
+        Tests.Add(("RobloxLaunchService leaves Roblox's login files alone by default", () => WithTempDir(async dir =>
+        {
+            using var h = new LaunchHarness(dir, useSharedFiles: false);
+            await h.AddAccountsAsync();
+            RobloxLaunchResult result = await h.Launcher.LaunchAsync(h.Alice.Id);
+            AssertEqual(1, h.Starter.Starts.Count);
+            Assert(!File.Exists(h.SharedFiles[0]) && !File.Exists(h.SharedFiles[1]), "default options must not lock or create Roblox's login files");
+            Assert(h.Launcher.IsRunning(h.Alice.Id), "account should be tracked as running");
+            AssertEqual(result.Account.Username, "alice");
+        })));
+
         Tests.Add(("RobloxLaunchService launches an account, locks Roblox's files, and cleans up when the client exits", () => WithTempDir(async dir =>
         {
             using var h = new LaunchHarness(dir);
@@ -1210,7 +1237,7 @@ internal static class Program
     {
         private bool _disposed;
 
-        public LaunchHarness(string dir, Func<RobloxInstall?>? findInstall = null)
+        public LaunchHarness(string dir, Func<RobloxInstall?>? findInstall = null, bool useSharedFiles = true)
         {
             Dir = dir;
             SharedFiles = new[]
@@ -1233,7 +1260,7 @@ internal static class Program
             Options = new RobloxLaunchOptions
             {
                 SingletonName = SingletonName,
-                SharedFilePaths = SharedFiles,
+                SharedFilePaths = useSharedFiles ? SharedFiles : Array.Empty<string>(),
                 FindInstall = findInstall ?? (() => Install),
                 UtcNow = () => Now,
             };
