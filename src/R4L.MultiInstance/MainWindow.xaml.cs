@@ -10,6 +10,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using R4L.MultiInstance.Core;
+using R4L.MultiInstance.Core.Launch;
 using R4L.MultiInstance.Core.Roblox;
 using R4L.MultiInstance.Core.Services;
 using R4L.MultiInstance.ViewModels;
@@ -22,7 +23,9 @@ public partial class MainWindow : Window
     private const int DwmwaUseImmersiveDarkModeBefore20H1 = 19;
 
     private readonly AccountService _service;
+    private readonly RobloxLaunchService _launcher;
     private readonly List<AccountRow> _allRows = new();
+    private readonly HashSet<string> _launchingIds = new(StringComparer.Ordinal);
     private readonly DispatcherTimer _toastTimer = new() { Interval = TimeSpan.FromSeconds(6) };
 
     private AccountStoreException? _loadException;
@@ -48,6 +51,8 @@ public partial class MainWindow : Window
         InitializeComponent();
 
         _service = AccountService.CreateDefault();
+        _launcher = RobloxLaunchService.CreateDefault(_service);
+        _launcher.InstanceExited += Launcher_InstanceExited;
         _toastTimer.Tick += ToastTimer_Tick;
 
         string defaultDataDirectory = Path.GetFullPath(
@@ -119,7 +124,17 @@ public partial class MainWindow : Window
                 avatar = TryLoadAvatar(avatarPath);
             }
 
-            _allRows.Add(new AccountRow(account, avatar));
+            var row = new AccountRow(account, avatar);
+            if (_launcher.TryGetRunning(account.Id, out RunningRobloxInstance? running) && running is not null)
+            {
+                row.SetRunning(running.ProcessId);
+            }
+            else if (_launchingIds.Contains(account.Id))
+            {
+                row.SetLaunching();
+            }
+
+            _allRows.Add(row);
         }
     }
 
@@ -237,11 +252,12 @@ public partial class MainWindow : Window
 
     // ----- Toast -----
 
-    private void ShowToast(string message)
+    private void ShowToast(string message, bool longDuration = false)
     {
         ToastText.Text = message;
         ToastBorder.Visibility = Visibility.Visible;
         _toastTimer.Stop();
+        _toastTimer.Interval = TimeSpan.FromSeconds(longDuration ? 9 : 6);
         _toastTimer.Start();
     }
 
@@ -443,6 +459,148 @@ public partial class MainWindow : Window
     {
         _toastTimer.Stop();
         _dialogCts?.Cancel();
+        _launcher.InstanceExited -= Launcher_InstanceExited;
+        _launcher.Dispose();
+    }
+
+    // ----- Launching -----
+
+    private async void LaunchAccount_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.DataContext is not AccountRow row)
+        {
+            return;
+        }
+
+        if (row.LaunchState != AccountLaunchState.Idle)
+        {
+            return;
+        }
+
+        string accountId = row.Id;
+        _launchingIds.Add(accountId);
+        row.SetLaunching();
+
+        try
+        {
+            RobloxLaunchResult result = await _launcher.LaunchAsync(accountId);
+            AccountRow? current = FindRow(accountId);
+            if (current is not null)
+            {
+                if (result.Account.LastUsedAtUtc is DateTimeOffset usedAt)
+                {
+                    current.SetLastUsed(usedAt);
+                }
+
+                // If the client exited while this continuation was queued, don't show Running.
+                if (_launcher.TryGetRunning(accountId, out RunningRobloxInstance? running) && running?.ProcessId == result.ProcessId)
+                {
+                    current.SetRunning(result.ProcessId);
+                }
+                else
+                {
+                    current.SetIdle();
+                }
+            }
+
+            ShowToast($"Launched @{result.Account.Username}.");
+        }
+        catch (RobloxLaunchException ex)
+        {
+            SetRowIdle(accountId);
+            ShowToast(ex.Message, longDuration: true);
+        }
+        catch (RobloxApiException ex)
+        {
+            SetRowIdle(accountId);
+            ShowToast(DescribeLaunchApiError(ex), longDuration: true);
+        }
+        catch (AccountServiceException ex)
+        {
+            SetRowIdle(accountId);
+            ShowToast(ex.Message, longDuration: true);
+        }
+        catch (CookieProtectionException ex)
+        {
+            SetRowIdle(accountId);
+            ShowToast(ex.Message + " Update the cookie for this account, then try again.", longDuration: true);
+        }
+        catch (OperationCanceledException)
+        {
+            SetRowIdle(accountId);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The window is closing.
+        }
+        catch (Exception ex)
+        {
+            SetRowIdle(accountId);
+            ShowToast("Couldn't launch Roblox: " + ex.Message, longDuration: true);
+        }
+        finally
+        {
+            _launchingIds.Remove(accountId);
+        }
+    }
+
+    private AccountRow? FindRow(string accountId)
+    {
+        return _allRows.FirstOrDefault(row => string.Equals(row.Id, accountId, StringComparison.Ordinal));
+    }
+
+    private void SetRowIdle(string accountId)
+    {
+        AccountRow? current = FindRow(accountId);
+        if (current is not null && current.LaunchState == AccountLaunchState.Launching)
+        {
+            current.SetIdle();
+        }
+    }
+
+    private void Launcher_InstanceExited(object? sender, RobloxInstanceExitedEventArgs e)
+    {
+        try
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            {
+                return;
+            }
+
+            _ = Dispatcher.BeginInvoke(new Action(() => HandleInstanceExited(e)));
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        catch (TaskCanceledException)
+        {
+        }
+    }
+
+    private void HandleInstanceExited(RobloxInstanceExitedEventArgs e)
+    {
+        AccountRow? row = FindRow(e.AccountId);
+        if (row is not null && row.RunningProcessId == e.ProcessId)
+        {
+            row.SetIdle();
+        }
+    }
+
+    private static string DescribeLaunchApiError(RobloxApiException ex)
+    {
+        return ex.Kind switch
+        {
+            RobloxApiErrorKind.InvalidCookie =>
+                "Roblox rejected this account's saved cookie. Update the cookie for this account, then try again.",
+            RobloxApiErrorKind.RateLimited =>
+                "Roblox is rate limiting requests right now. Wait a minute, then try again.",
+            RobloxApiErrorKind.Network =>
+                "Couldn't reach Roblox to get a login ticket. Check your internet connection, then try again.",
+            RobloxApiErrorKind.HttpError =>
+                $"Roblox couldn't issue a login ticket (HTTP {ex.StatusCode}). Try again in a moment.",
+            _ =>
+                "Roblox sent an unexpected response while getting a login ticket. Try again in a moment.",
+        };
     }
 
     // ----- Cookie dialog -----

@@ -1,13 +1,28 @@
+using System.ComponentModel;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using R4L.MultiInstance.Core;
 
 namespace R4L.MultiInstance.ViewModels;
 
-public sealed class AccountRow
+public enum AccountLaunchState
+{
+    Idle,
+    Launching,
+    Running,
+}
+
+public sealed class AccountRow : INotifyPropertyChanged
 {
     private static readonly Brush InitialBrush = CreateFrozenBrush(0x9D, 0xB4, 0xFF);
     private static readonly Brush FallbackBrush = CreateFrozenBrush(0x14, 0x18, 0x26);
+
+    private readonly DateTimeOffset _addedAtUtc;
+    private readonly DateTimeOffset _lastVerifiedAtUtc;
+    private DateTimeOffset? _lastUsedAtUtc;
+    private AccountLaunchState _launchState = AccountLaunchState.Idle;
+    private int? _runningProcessId;
 
     public AccountRow(StoredAccount account, ImageSource? avatar)
     {
@@ -22,8 +37,12 @@ public sealed class AccountRow
         AvatarBrush = avatar is not null ? CreateAvatarBrush(avatar) : FallbackBrush;
         Initial = BuildInitial(DisplayName);
         MetaLine = string.IsNullOrWhiteSpace(Note) ? $"ID {UserId}" : $"ID {UserId}  ·  {Note}";
-        Tooltip = $"Added {account.AddedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}  ·  Last verified {account.LastVerifiedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}";
+        _addedAtUtc = account.AddedAtUtc;
+        _lastVerifiedAtUtc = account.LastVerifiedAtUtc;
+        _lastUsedAtUtc = account.LastUsedAtUtc;
     }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
 
     public string Id { get; }
     public long UserId { get; }
@@ -36,7 +55,48 @@ public sealed class AccountRow
     public bool HasAvatar { get; }
     public Brush AvatarBrush { get; }
     public string MetaLine { get; }
-    public string Tooltip { get; }
+
+    public AccountLaunchState LaunchState => _launchState;
+    public int? RunningProcessId => _runningProcessId;
+    public bool LaunchEnabled => _launchState == AccountLaunchState.Idle;
+
+    public string LaunchLabel => _launchState switch
+    {
+        AccountLaunchState.Launching => "Launching...",
+        AccountLaunchState.Running => "Running",
+        _ => "Launch",
+    };
+
+    public string Tooltip
+    {
+        get
+        {
+            string text = $"Added {_addedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}  ·  Last verified {_lastVerifiedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm}";
+            if (_lastUsedAtUtc is DateTimeOffset lastUsed)
+            {
+                text += $"  ·  Last used {lastUsed.ToLocalTime():yyyy-MM-dd HH:mm}";
+            }
+
+            return text;
+        }
+    }
+
+    public void SetLaunching() => SetLaunchState(AccountLaunchState.Launching, null);
+
+    public void SetRunning(int processId) => SetLaunchState(AccountLaunchState.Running, processId);
+
+    public void SetIdle() => SetLaunchState(AccountLaunchState.Idle, null);
+
+    public void SetLastUsed(DateTimeOffset? lastUsedAtUtc)
+    {
+        if (_lastUsedAtUtc == lastUsedAtUtc)
+        {
+            return;
+        }
+
+        _lastUsedAtUtc = lastUsedAtUtc;
+        OnPropertyChanged(nameof(Tooltip));
+    }
 
     public bool Matches(string query)
     {
@@ -44,6 +104,26 @@ public sealed class AccountRow
                || DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
                || Note.Contains(query, StringComparison.OrdinalIgnoreCase)
                || UserId.ToString(CultureInfo.InvariantCulture).Contains(query, StringComparison.Ordinal);
+    }
+
+    private void SetLaunchState(AccountLaunchState state, int? processId)
+    {
+        if (_launchState == state && _runningProcessId == processId)
+        {
+            return;
+        }
+
+        _launchState = state;
+        _runningProcessId = processId;
+        OnPropertyChanged(nameof(LaunchState));
+        OnPropertyChanged(nameof(LaunchLabel));
+        OnPropertyChanged(nameof(LaunchEnabled));
+        OnPropertyChanged(nameof(RunningProcessId));
+    }
+
+    private void OnPropertyChanged([CallerMemberName] string? propertyName = null)
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 
     private static string BuildInitial(string displayName)

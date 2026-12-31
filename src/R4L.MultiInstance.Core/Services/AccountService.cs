@@ -60,6 +60,16 @@ public sealed class AccountService
         }
     }
 
+    /// <summary>Returns a copy of one saved account, or throws when it is no longer in the vault.</summary>
+    public StoredAccount GetAccount(string accountId)
+    {
+        lock (_gate)
+        {
+            EnsureLoaded();
+            return Clone(Find(accountId));
+        }
+    }
+
     /// <summary>Decrypts the saved cookie for an account. Used when launching Roblox.</summary>
     public string GetCookie(string accountId)
     {
@@ -71,6 +81,31 @@ public sealed class AccountService
         }
 
         return CookieProtector.Unprotect(account.ProtectedCookie);
+    }
+
+    /// <summary>Records that an account was just launched and persists it. Returns the timestamp.</summary>
+    public DateTimeOffset MarkUsed(string accountId)
+    {
+        lock (_gate)
+        {
+            EnsureLoaded();
+            AccountFile snapshot = CloneFile(_file);
+            StoredAccount account = Find(accountId);
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            account.LastUsedAtUtc = now;
+
+            try
+            {
+                _store.Save(_file);
+            }
+            catch
+            {
+                _file = snapshot;
+                throw;
+            }
+
+            return now;
+        }
     }
 
     public string? ResolveAvatarPath(StoredAccount account)

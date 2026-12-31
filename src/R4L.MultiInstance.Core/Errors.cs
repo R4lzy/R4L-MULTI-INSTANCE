@@ -36,3 +36,24 @@ public sealed class RobloxApiException : Exception
         StatusCode = statusCode;
     }
 }
+
+public enum RobloxLaunchErrorKind
+{
+    PlayerNotInstalled,
+    RobloxAlreadyRunning,
+    LockElevated,
+    LockUnavailable,
+    AccountAlreadyRunning,
+    PlayerStartFailed,
+}
+
+public sealed class RobloxLaunchException : Exception
+{
+    public RobloxLaunchErrorKind Kind { get; }
+
+    public RobloxLaunchException(RobloxLaunchErrorKind kind, string message, Exception? inner = null)
+        : base(message, inner)
+    {
+        Kind = kind;
+    }
+}

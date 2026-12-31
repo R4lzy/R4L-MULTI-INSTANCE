@@ -8,9 +8,9 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>R4L.MultiInstance</AssemblyName>
     <RootNamespace>R4L.MultiInstance</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>R4L Multi Instance</Product>
-    <Description>Local Roblox account vault. No server, no telemetry.</Description>
+    <Description>Local Roblox account vault and multi-instance launcher. No server, no telemetry.</Description>
   </PropertyGroup>
 
   <ItemGroup>

@@ -97,6 +97,12 @@
         </Style.Triggers>
     </Style>
 
+    <Style x:Key="RowPrimaryButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+        <Setter Property="FontSize" Value="12.5" />
+        <Setter Property="Padding" Value="14,6" />
+        <Setter Property="MinWidth" Value="94" />
+    </Style>
+
     <Style x:Key="GhostButton" TargetType="Button" BasedOn="{StaticResource ButtonBase}">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{StaticResource TextBrush}" />

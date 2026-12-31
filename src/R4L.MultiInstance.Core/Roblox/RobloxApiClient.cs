@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 
 namespace R4L.MultiInstance.Core.Roblox;
@@ -7,6 +9,14 @@ namespace R4L.MultiInstance.Core.Roblox;
 public sealed class RobloxApiClient : IRobloxApi
 {
     private const string AuthenticatedUserUrl = "https://users.roblox.com/v1/users/authenticated";
+    private const string ClientAssertionUrl = "https://auth.roblox.com/v1/client-assertion/";
+    private const string AuthenticationTicketUrl = "https://auth.roblox.com/v1/authentication-ticket/";
+    private const string RobloxWww = "https://www.roblox.com";
+    private const string RobloxReferer = "https://www.roblox.com/";
+    private const string CsrfHeader = "x-csrf-token";
+    private const string ChallengeHeader = "rblx-challenge-id";
+    private const string TicketHeader = "rbx-authentication-ticket";
+    private const int MaxAssertionBytes = 8192;
     private const string ThumbnailSize = "150x150";
     private const int MaxAvatarBytes = 8 * 1024 * 1024;
 
@@ -25,7 +35,7 @@ public sealed class RobloxApiClient : IRobloxApi
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
         };
         var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("R4L-MultiInstance/0.1");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("R4L-MultiInstance/0.2");
         client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
         return client;
     }
@@ -99,6 +109,133 @@ public sealed class RobloxApiClient : IRobloxApi
                 throw new RobloxApiException(RobloxApiErrorKind.BadResponse, "Roblox returned invalid JSON.", null, ex);
             }
         }
+    }
+
+    public async Task<string> GetAuthenticationTicketAsync(string cookie, CancellationToken cancellationToken = default)
+    {
+        string assertionBody = await TryGetClientAssertionAsync(cookie, cancellationToken).ConfigureAwait(false);
+
+        HttpResponseMessage response = await SendTicketRequestAsync(cookie, assertionBody, null, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (IsCsrfChallenge(response))
+            {
+                string csrfToken = GetSingleHeader(response, CsrfHeader)!;
+                response.Dispose();
+                response = await SendTicketRequestAsync(cookie, assertionBody, csrfToken, cancellationToken).ConfigureAwait(false);
+            }
+
+            return ReadTicket(response);
+        }
+        finally
+        {
+            response.Dispose();
+        }
+    }
+
+    private async Task<string> TryGetClientAssertionAsync(string cookie, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, ClientAssertionUrl);
+            AddAuthHeaders(request, cookie);
+            using HttpResponseMessage response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return "{}";
+            }
+
+            string body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            if (body.Length is 0 or > MaxAssertionBytes)
+            {
+                return "{}";
+            }
+
+            using JsonDocument document = JsonDocument.Parse(body);
+            return document.RootElement.ValueKind == JsonValueKind.Object ? body : "{}";
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch
+        {
+            // The assertion is optional: Roblox also accepts an empty JSON object.
+            return "{}";
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendTicketRequestAsync(string cookie, string body, string? csrfToken, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, AuthenticationTicketUrl);
+        AddAuthHeaders(request, cookie);
+        if (csrfToken is not null)
+        {
+            request.Headers.TryAddWithoutValidation("X-CSRF-TOKEN", csrfToken);
+        }
+
+        var content = new StringContent(body, Encoding.UTF8);
+        content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+        request.Content = content;
+
+        try
+        {
+            return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new RobloxApiException(RobloxApiErrorKind.Network, "Roblox did not respond in time.");
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new RobloxApiException(RobloxApiErrorKind.Network, "Could not reach Roblox.", null, ex);
+        }
+    }
+
+    private static void AddAuthHeaders(HttpRequestMessage request, string cookie)
+    {
+        request.Headers.TryAddWithoutValidation("Cookie", ".ROBLOSECURITY=" + cookie);
+        request.Headers.TryAddWithoutValidation("Referer", RobloxReferer);
+        request.Headers.TryAddWithoutValidation("Origin", RobloxWww);
+    }
+
+    private static bool IsCsrfChallenge(HttpResponseMessage response)
+    {
+        return (int)response.StatusCode == 403
+               && !response.Headers.Contains(ChallengeHeader)
+               && !string.IsNullOrWhiteSpace(GetSingleHeader(response, CsrfHeader));
+    }
+
+    private static string? GetSingleHeader(HttpResponseMessage response, string name)
+    {
+        return response.Headers.TryGetValues(name, out IEnumerable<string>? values) ? values.FirstOrDefault()?.Trim() : null;
+    }
+
+    private static string ReadTicket(HttpResponseMessage response)
+    {
+        int status = (int)response.StatusCode;
+        if (response.IsSuccessStatusCode)
+        {
+            string? ticket = GetSingleHeader(response, TicketHeader);
+            if (!string.IsNullOrWhiteSpace(ticket))
+            {
+                return ticket;
+            }
+
+            throw new RobloxApiException(RobloxApiErrorKind.BadResponse, "Roblox did not return a login ticket.");
+        }
+
+        if (status is 401 or 403)
+        {
+            throw new RobloxApiException(RobloxApiErrorKind.InvalidCookie, "Roblox rejected the cookie.", status);
+        }
+
+        if (status == 429)
+        {
+            throw new RobloxApiException(RobloxApiErrorKind.RateLimited, "Roblox rate limited the request.", status);
+        }
+
+        throw new RobloxApiException(RobloxApiErrorKind.HttpError, $"Roblox returned HTTP {status}.", status);
     }
 
     public async Task<byte[]?> TryGetAvatarAsync(long userId, CancellationToken cancellationToken = default)
